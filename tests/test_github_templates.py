@@ -5,7 +5,9 @@ Created on 2026-11-13
 """
 
 import glob
-from typing import Dict, Tuple
+import re
+from pathlib import Path
+from typing import Dict, List, Tuple
 
 from basemkit.basetest import Basetest
 
@@ -27,7 +29,9 @@ class TestGithubTemplates(Basetest):
             the body of each template, by path
         """
         templates = {}
-        for path in sorted(glob.glob(".github/ISSUE_TEMPLATE/*.md")):
+        for found in sorted(glob.glob(".github/ISSUE_TEMPLATE/*.md")):
+            # glob gives backslash paths on Windows
+            path = Path(found).as_posix()
             with open(path, encoding="utf-8") as template_file:
                 _, front_matter, body = template_file.read().split("---\n", 2)
             fields = {}
@@ -60,13 +64,65 @@ class TestGithubTemplates(Basetest):
             _, body = templates[path]
             self.assertIn("acceptance criteria", body.lower().replace("-", " "), path)
 
+    def read_pull_request_lines(self) -> List[str]:
+        """
+        Read the lines of the pull request template that GitHub shows, that is
+        without its HTML comments.
+
+        Returns:
+            List[str]: the shown lines
+        """
+        with open(
+            ".github/pull_request_template.md", encoding="utf-8"
+        ) as template_file:
+            text = template_file.read()
+        lines = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).splitlines()
+        return lines
+
+    def checkboxes(self, lines: List[str]) -> List[str]:
+        """
+        Get the checkbox lines.
+
+        Args:
+            lines: the lines of a template
+
+        Returns:
+            List[str]: the lines that are checkboxes
+        """
+        boxes = [line for line in lines if line.startswith("- [ ] ")]
+        return boxes
+
     def test_pull_request_template_links_an_issue(self):
         """
         test that the pull request template has the line that closes the
         linked issue when the pull request is merged
         """
-        with open(
-            ".github/pull_request_template.md", encoding="utf-8"
-        ) as template_file:
-            lines = template_file.read().splitlines()
+        lines = self.read_pull_request_lines()
         self.assertIn("Closes #", lines)
+
+    def test_pull_request_template_asks_for_the_tier(self):
+        """
+        test that the pull request template has the review tier field as one
+        shown line to fill in, so that an unanswered tier is visible
+        """
+        lines = self.read_pull_request_lines()
+        self.assertIn("**Review tier**:", lines)
+        self.assertIn("Tier:", lines)
+
+    def test_pull_request_template_asks_for_the_assignee(self):
+        """
+        test that the assignee has its own checkbox, without the reviewers
+        """
+        boxes = self.checkboxes(self.read_pull_request_lines())
+        assignee = [box for box in boxes if "Assignee" in box]
+        self.assertEqual(1, len(assignee), boxes)
+        self.assertNotIn("Reviewer", assignee[0])
+
+    def test_pull_request_template_asks_for_a_reviewer_if_high_tier(self):
+        """
+        test that a reviewer is asked for only when the tier is high
+        """
+        boxes = self.checkboxes(self.read_pull_request_lines())
+        reviewer = [box for box in boxes if "Reviewer" in box]
+        self.assertEqual(1, len(reviewer), boxes)
+        self.assertIn("if the tier is high", reviewer[0])
