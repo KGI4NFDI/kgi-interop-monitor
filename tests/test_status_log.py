@@ -61,7 +61,6 @@ BLAZEGRAPH_429 = (
     "\\tat java.util.concurrent.FutureTask.get(FutureTask.java:206)\\n"
     "\\t... 6 more\\n'"
 )
-SHORT_429 = "Status Code=429, Status Line=Too Many Requests, Response="
 VIRTUOSO = (
     "EndPointInternalError: EndPointInternalError: The endpoint returned the HTTP"
     " status code 500. \n\nResponse:\nb'Virtuoso 42000 Error SQ070:SECURITY: Must"
@@ -71,22 +70,6 @@ VIRTUOSO = (
     " { SELECT (1 AS ?ok) WHERE {} }\\n}\\n'"
 )
 FORBIDDEN = "HTTPError: HTTP Error 403: Forbidden"
-PLACEHOLDER_INPUTS = [
-    "QueryBadFormed: Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax"
-    " error",
-    "QueryBadFormed: the endpoint refused the query",
-]
-TRACE_HEAD = (
-    "EndPointInternalError: EndPointInternalError: The endpoint returned the HTTP"
-    " status code 500. \n\nResponse:\nb'"
-)
-TRACE_BODY = (
-    "java.lang.RuntimeException: Service URI https://orkg.org/triplestore is not"
-    " allowed{nl}{tab}at com.bigdata.rdf.sparql.ast.service.RemoteServiceCallImpl"
-    ".call(RemoteServiceCallImpl.java:153){nl}{tab}... 6 more{nl}Caused by:"
-    " java.lang.Exception: blocked{nl}{tab}at java.util.concurrent.FutureTask.run"
-    "(FutureTask.java:266){nl}'"
-)
 
 
 def problems(path: Path) -> List[str]:
@@ -325,22 +308,17 @@ class TestStatusLog(Basetest):
 
     def test_short_error(self):
         """
-        test that saved error texts are ErrorFilter's message where it knows
-        the text, else the raw text - both without Java stack frames
+        test that a saved error text is its first 400 characters, and that
+        these keep the reason in the sample errors
         """
-        self.assertEqual(SHORT_429, status_log.short_error(BLAZEGRAPH_429))
-        for raw in [VIRTUOSO, FORBIDDEN] + PLACEHOLDER_INPUTS:
-            self.assertEqual(raw, status_log.short_error(raw))
-        for nl, tab in (("\\n", "\\t"), ("\n", "    ")):
-            raw = TRACE_HEAD + TRACE_BODY.format(nl=nl, tab=tab)
-            self.assertEqual(
-                TRACE_HEAD
-                + "java.lang.RuntimeException: Service URI"
-                + " https://orkg.org/triplestore is not allowed"
-                + f"{nl}Caused by: java.lang.Exception: blocked{nl}'",
-                status_log.short_error(raw),
-                repr(nl),
-            )
+        for raw, reason in [
+            (BLAZEGRAPH_429, "Status Code=429"),
+            (VIRTUOSO, "SECURITY"),
+            (FORBIDDEN, "Forbidden"),
+        ]:
+            error = status_log.short_error(raw)
+            self.assertEqual(raw[:400], error)
+            self.assertIn(reason, error)
         self.assertIsNone(status_log.short_error(None))
 
     def test_document_saves_short_errors(self):
@@ -357,12 +335,13 @@ class TestStatusLog(Basetest):
         state.status, state.success = UpdateState.UNREACHABLE, False
         state.error = BLAZEGRAPH_429
         document = status_log.to_document(run, self.endpoints)
+        short = BLAZEGRAPH_429[:400]
         self.assertEqual(
             {
-                f"availability-{second}": SHORT_429,
-                f"tripleCount-{second}": SHORT_429,
-                f"federation-{first}-{second}": PLAIN_FAILED + SHORT_429,
-                f"federation-{second}-{first}": SHORT_429,
+                f"availability-{second}": short,
+                f"tripleCount-{second}": short,
+                f"federation-{first}-{second}": PLAIN_FAILED + short,
+                f"federation-{second}-{first}": short,
             },
             by_name(document, "error"),
         )

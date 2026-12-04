@@ -10,7 +10,6 @@ Created on 2026-12-03
 
 import json
 import os
-import re
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -18,7 +17,6 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from nscholia.endpoints import UpdateState, UpdateStateCache
-from snapquery.error_filter import ErrorFilter
 
 from kgi_interop_monitor.registration import RegistrationForm
 from kgi_interop_monitor.status_format import StatusFormat
@@ -36,15 +34,7 @@ STATES = {
     UpdateState.UNREACHABLE: "unreachable",
 }
 PLAIN_FAILED = "not sent, the plain query failed: "
-# what snapquery's ErrorFilter returns instead of a message, such as
-# "Error: Unrecognized error format." or "Error: Virtuoso error information is
-# incomplete."
-PLACEHOLDER = re.compile(
-    r"Error: (?:Unrecognized error format|.* information is incomplete)\."
-)
-JAVA_FRAME = r"(?:at [\w$.<>/-]+\([^()\n\\]*\)|\.\.\. \d+ more)"
-JAVA_FRAME_LINE = re.compile(rf"^[ \t]*{JAVA_FRAME}[ \t]*(?:\n|\Z)", re.MULTILINE)
-ESCAPED_JAVA_FRAME = re.compile(rf"\\n(?:\\t|[ \t])*{JAVA_FRAME}")
+ERROR_LENGTH = 400
 RegistryId = str
 
 
@@ -80,8 +70,7 @@ def utc(time: datetime) -> str:
 
 def short_error(raw: Optional[str]) -> Optional[str]:
     """
-    the error text to save: snapquery's ErrorFilter message, else the raw
-    text, either without its Java stack frames
+    the error text to save: its first ERROR_LENGTH characters
 
     Args:
         raw: the error text as the query raised it, None for no error
@@ -89,17 +78,7 @@ def short_error(raw: Optional[str]) -> Optional[str]:
     Returns:
         the shortened text, None for no error
     """
-    error = raw
-    if raw:
-        try:
-            error = ErrorFilter(raw).get_message(for_html=False)
-        except Exception:
-            # a filter failure must not stop the run
-            error = None
-        if not error or PLACEHOLDER.fullmatch(error):
-            error = raw
-        error = JAVA_FRAME_LINE.sub("", error)
-        error = ESCAPED_JAVA_FRAME.sub("", error).strip()
+    error = raw[:ERROR_LENGTH] if raw else raw
     return error
 
 
