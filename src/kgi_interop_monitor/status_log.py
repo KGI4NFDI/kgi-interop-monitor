@@ -252,8 +252,12 @@ class RunDocument:
     }
     # the error of a federated query that was not sent
     PLAIN_FAILED = "not sent, the plain query failed: "
-    # what snapquery's ErrorFilter returns for a text it does not know
-    UNRECOGNIZED = "Error: Unrecognized error format."
+    # what snapquery's ErrorFilter returns instead of a message, such as
+    # "Error: Unrecognized error format." or "Error: Virtuoso error
+    # information is incomplete."
+    PLACEHOLDER = re.compile(
+        r"Error: (?:Unrecognized error format|.* information is incomplete)\."
+    )
     # a Java stack frame: "at a.B.c(B.java:1)" or "... 3 more"
     FRAME = r"(?:at [\w$.<>/-]+\([^()\n\\]*\)|\.\.\. \d+ more)"
     # a frame on a line of its own, and one in an escaped answer body
@@ -308,7 +312,7 @@ class RunDocument:
             except Exception:
                 # a filter failure must not stop the run
                 error = None
-            if not error or error.startswith(cls.UNRECOGNIZED):
+            if not error or cls.PLACEHOLDER.fullmatch(error):
                 error = raw
             error = cls.ESCAPED_FRAME.sub("", cls.FRAME_LINE.sub("", error)).strip()
         return error
