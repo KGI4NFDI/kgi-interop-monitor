@@ -14,6 +14,7 @@ import re
 import traceback
 from argparse import Namespace
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.error import HTTPError
@@ -223,12 +224,18 @@ class Endpoints(ScholiaEndpoints):
             qlod = endpoint.queryAsListOfDicts(query.query, param_dict=params)
         return qlod
 
-    def check_federation(self) -> Dict[str, Dict[str, Optional[str]]]:
+    def check_federation(
+        self, times: Optional[Dict[str, Dict[str, datetime]]] = None
+    ) -> Dict[str, Dict[str, Optional[str]]]:
         """
         send the federated test query for every ordered pair of endpoints
 
         Each source is asked the plain query first; when that fails, its
         federated queries are not sent.
+
+        Args:
+            times: when given, filled like the result with the UTC time each
+                answer came
 
         Returns:
             by registry id of the source, then of the target: None when the
@@ -255,6 +262,8 @@ class Endpoints(ScholiaEndpoints):
                 except Exception as ex:
                     error = f"{type(ex).__name__}: {ex}"
                 matrix[source][target] = error
+                if times is not None:
+                    times.setdefault(source, {})[target] = datetime.now(timezone.utc)
                 if error and target == source:
                     break
             self.checked_sources += 1
