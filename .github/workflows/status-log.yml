@@ -1,0 +1,67 @@
+# The daily status log (#45).
+#
+# Runs the status check on GitHub's runners and commits one file per run to the
+# orphan branch `results`. `main` never gets data, and `results` is never
+# force-pushed.
+
+name: Status log
+
+on:
+  schedule:
+    # 17 minutes past the hour: off the full hour, when GitHub is busiest.
+    - cron: "17 3 * * *"
+    # A second start for a dropped or late 03:17 run. It sends no query when
+    # the UTC day already has its scheduled file.
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One run at a time. A start that comes while one runs waits for it.
+concurrency:
+  group: status-log
+  cancel-in-progress: false
+
+jobs:
+  status-log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out the monitor
+        uses: actions/checkout@v7
+
+      - name: Check out the results branch
+        uses: actions/checkout@v7
+        with:
+          ref: results
+          path: results
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: scripts/install
+
+      # --check saves nothing and exits non-zero if the run stops or its file
+      # fails the format check of #77.
+      - name: Run the check
+        run: |
+          trigger=""
+          if [ "${{ github.event_name }}" = "schedule" ]; then trigger="--scheduled"; fi
+          kgi-interop-monitor --check $trigger --status-dir results
+
+      - name: Commit the new run
+        working-directory: results
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No new run: the UTC day already has its scheduled file."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          new=$(git ls-files --others --exclude-standard -- runs)
+          git add -A
+          git commit -m "Run $(basename "$new")" -m "Started by ${{ github.event_name }}, workflow run ${{ github.run_id }}."
+          git push
