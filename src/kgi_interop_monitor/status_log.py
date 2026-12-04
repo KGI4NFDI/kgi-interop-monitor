@@ -23,8 +23,8 @@ from snapquery.error_filter import ErrorFilter
 from kgi_interop_monitor.registration import RegistrationForm
 from kgi_interop_monitor.status_format import StatusFormat
 
-# the file name of a run: its start in UTC, to the second
 RUN_NAME = re.compile(r"(\d{4})-(\d{2})-\d{2}T\d{6}Z\.json")
+RegistryId = str
 
 
 class StatusLog:
@@ -204,12 +204,9 @@ class Run:
     started: datetime
     ended: datetime
     trigger: str
-    # by registry id
-    states: Dict[str, UpdateState]
-    # as Endpoints.check_federation returns it
-    federation: Dict[str, Dict[str, Optional[str]]]
-    # the UTC time of each answer of the federation check, keyed alike
-    federation_times: Dict[str, Dict[str, datetime]]
+    states: Dict[RegistryId, UpdateState]
+    federation: Dict[RegistryId, Dict[RegistryId, Optional[str]]]
+    federation_times: Dict[RegistryId, Dict[RegistryId, datetime]]
 
     @classmethod
     def measure(
@@ -250,7 +247,6 @@ class RunDocument:
         UpdateState.QUERY_FAILED: "queryFailed",
         UpdateState.UNREACHABLE: "unreachable",
     }
-    # the error of a federated query that was not sent
     PLAIN_FAILED = "not sent, the plain query failed: "
     # what snapquery's ErrorFilter returns instead of a message, such as
     # "Error: Unrecognized error format." or "Error: Virtuoso error
@@ -258,11 +254,9 @@ class RunDocument:
     PLACEHOLDER = re.compile(
         r"Error: (?:Unrecognized error format|.* information is incomplete)\."
     )
-    # a Java stack frame: "at a.B.c(B.java:1)" or "... 3 more"
-    FRAME = r"(?:at [\w$.<>/-]+\([^()\n\\]*\)|\.\.\. \d+ more)"
-    # a frame on a line of its own, and one in an escaped answer body
-    FRAME_LINE = re.compile(rf"^[ \t]*{FRAME}[ \t]*(?:\n|\Z)", re.MULTILINE)
-    ESCAPED_FRAME = re.compile(rf"\\n(?:\\t|[ \t])*{FRAME}")
+    JAVA_FRAME = r"(?:at [\w$.<>/-]+\([^()\n\\]*\)|\.\.\. \d+ more)"
+    JAVA_FRAME_LINE = re.compile(rf"^[ \t]*{JAVA_FRAME}[ \t]*(?:\n|\Z)", re.MULTILINE)
+    ESCAPED_JAVA_FRAME = re.compile(rf"\\n(?:\\t|[ \t])*{JAVA_FRAME}")
 
     @classmethod
     def commit(cls) -> Optional[str]:
@@ -314,7 +308,8 @@ class RunDocument:
                 error = None
             if not error or cls.PLACEHOLDER.fullmatch(error):
                 error = raw
-            error = cls.ESCAPED_FRAME.sub("", cls.FRAME_LINE.sub("", error)).strip()
+            error = cls.JAVA_FRAME_LINE.sub("", error)
+            error = cls.ESCAPED_JAVA_FRAME.sub("", error).strip()
         return error
 
     @staticmethod
