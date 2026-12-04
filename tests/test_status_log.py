@@ -48,12 +48,8 @@ def clock(hour: int, minute: int = 0) -> type:
 
 
 RECORD = RegistrationForm.RECORD_PREFIX
-# the start of most runs in these tests
 NOON = clock(12)
 
-# error texts of the live run of 2026-12-04, shortened: a Blazegraph answer
-# with its Java trace escaped in the answer body, a Virtuoso answer that
-# ErrorFilter does not know, and a plain HTTP error
 BLAZEGRAPH_429 = (
     "EndPointInternalError: EndPointInternalError: The endpoint returned the HTTP"
     " status code 500. \n\nResponse:\nb'SPARQL-QUERY: queryStr=#\\nSELECT * WHERE {"
@@ -75,16 +71,11 @@ VIRTUOSO = (
     " { SELECT (1 AS ?ok) WHERE {} }\\n}\\n'"
 )
 FORBIDDEN = "HTTPError: HTTP Error 403: Forbidden"
-# made up: texts for which ErrorFilter returns "Error: Virtuoso error
-# information is incomplete." and "Error: TriplyDB error information is
-# incomplete." instead of a message
-INCOMPLETE = [
+PLACEHOLDER_INPUTS = [
     "QueryBadFormed: Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax"
     " error",
     "QueryBadFormed: the endpoint refused the query",
 ]
-# made up from frames of that run: a trace that ErrorFilter does not know,
-# once escaped in the answer body and once on lines of its own
 TRACE_HEAD = (
     "EndPointInternalError: EndPointInternalError: The endpoint returned the HTTP"
     " status code 500. \n\nResponse:\nb'"
@@ -346,7 +337,7 @@ class TestStatusLog(Basetest):
         the text, else the raw text - both without Java stack frames
         """
         self.assertEqual(SHORT_429, RunDocument.short_error(BLAZEGRAPH_429))
-        for raw in [VIRTUOSO, FORBIDDEN] + INCOMPLETE:
+        for raw in [VIRTUOSO, FORBIDDEN] + PLACEHOLDER_INPUTS:
             self.assertEqual(raw, RunDocument.short_error(raw))
         for nl, tab in (("\\n", "\\t"), ("\n", "    ")):
             raw = TRACE_HEAD + TRACE_BODY.format(nl=nl, tab=tab)

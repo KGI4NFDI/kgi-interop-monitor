@@ -29,7 +29,6 @@ class SparqlStandIn(BaseHTTPRequestHandler):
     and one at /down/sparql that answers HTTP 500
     """
 
-    # one row with every variable the monitor's queries read
     ROW = {
         "head": {"vars": ["ok", "tripleCount"]},
         "results": {
@@ -85,7 +84,6 @@ class StandInServer:
             handler: the request handler class
         """
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        # the paths of the requests, in order
         self.server.queries = []
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)

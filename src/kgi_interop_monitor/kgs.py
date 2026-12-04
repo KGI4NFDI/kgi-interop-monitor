@@ -21,8 +21,6 @@ class KnowledgeGraph:
     """
 
     name: str
-    # registry IRI of the dcat:DataService that serves the knowledge graph,
-    # the record that holds its endpoint - a separate KGR number
     service: Optional[str] = None
     # label of the NFDI consortium that created the knowledge graph
     consortium: Optional[str] = None

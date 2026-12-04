@@ -1,24 +1,16 @@
-# The daily status log (#45).
-#
-# Runs the status check on GitHub's runners and commits one file per run to the
-# orphan branch `results`. `main` never gets data, and `results` is never
-# force-pushed.
-
 name: Status log
 
 on:
   schedule:
     # 17 minutes past the hour: off the full hour, when GitHub is busiest.
     - cron: "17 3 * * *"
-    # A second start for a dropped or late 03:17 run. It sends no query when
-    # the UTC day already has its scheduled file.
+    # A second start for a dropped or late 03:17 run.
     - cron: "17 11 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# One run at a time. A start that comes while one runs waits for it.
 concurrency:
   group: status-log
   cancel-in-progress: false
@@ -44,8 +36,6 @@ jobs:
       - name: Install
         run: scripts/install
 
-      # --check saves nothing and exits non-zero if the run stops or its file
-      # fails the format check of #77.
       - name: Run the check
         run: |
           trigger=""
