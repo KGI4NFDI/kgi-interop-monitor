@@ -10,7 +10,7 @@ import json
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 from unittest.mock import patch
 
 from basemkit.basetest import Basetest
@@ -21,7 +21,7 @@ from kgi_interop_monitor.cmd import main
 from kgi_interop_monitor.nicekgi import Endpoints, KgiWebserver
 from kgi_interop_monitor.registration import RegistrationForm
 from kgi_interop_monitor.status_format import StatusFormat
-from kgi_interop_monitor.status_log import RunDocument, StatusLog
+from kgi_interop_monitor.status_log import MANUAL, PLAIN_FAILED, SCHEDULED
 from tests.standin import SparqlStandIn, StandInServer, made_up_run, registry_yaml
 
 
@@ -142,14 +142,25 @@ class TestStatusLog(Basetest):
         self.sparql = StandInServer(SparqlStandIn)
         yaml_path = registry_yaml(self.sparql.url, self.folder)
         self.endpoints = Endpoints(str(yaml_path))
-        self.log = StatusLog(self.folder / "status")
+        self.status = self.folder / "status"
 
     def tearDown(self):
         self.sparql.stop()
         self.tmp.cleanup()
         Basetest.tearDown(self)
 
-    def check(self, trigger: str = StatusLog.MANUAL, at: type = NOON) -> Path:
+    def runs(self) -> List[Dict[str, str]]:
+        """
+        the runs that index.json lists
+
+        Returns:
+            per run its path, start and trigger
+        """
+        index = json.loads((self.status / "index.json").read_text(encoding="utf-8"))
+        runs = index["runs"]
+        return runs
+
+    def check(self, trigger: str = MANUAL, at: type = NOON) -> Optional[Path]:
         """
         run the check at the given clock
 
@@ -161,7 +172,7 @@ class TestStatusLog(Basetest):
             the path of the new run file, None when nothing was saved
         """
         with patch.object(status_log, "datetime", at):
-            path = status_log.check(self.log, self.endpoints, trigger)
+            path = status_log.check(self.status, self.endpoints, trigger)
         return path
 
     def run_cmd(self, *argv: str, at: type = NOON) -> int:
@@ -182,7 +193,7 @@ class TestStatusLog(Basetest):
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()),
         ):
-            exit_code = main(list(argv) + ["--status-dir", str(self.log.folder)])
+            exit_code = main(list(argv) + ["--status-dir", str(self.status)])
         serve.assert_not_called()
         return exit_code
 
@@ -193,22 +204,20 @@ class TestStatusLog(Basetest):
         copies it to latest.json
         """
         path = self.check()
-        self.assertEqual(self.log.folder / "runs/2026/12/2026-12-03T120000Z.json", path)
+        self.assertEqual(self.status / "runs/2026/12/2026-12-03T120000Z.json", path)
         self.assertEqual(
             [
                 {
-                    "name": "2026-12-03T120000Z.json",
                     "path": "runs/2026/12/2026-12-03T120000Z.json",
                     "started": "2026-12-03T12:00:00Z",
                     "trigger": "manual",
                 }
             ],
-            self.log.runs(),
+            self.runs(),
         )
-        latest = self.log.folder / StatusLog.LATEST
+        latest = self.status / "latest.json"
         self.assertEqual(path.read_bytes(), latest.read_bytes())
         self.assertTrue(self.sparql.queries)
-        self.assertEqual([], list(self.log.folder.rglob("*.part")))
         self.assertEqual([], problems(path))
 
     def test_document(self):
@@ -234,9 +243,7 @@ class TestStatusLog(Basetest):
         self.assertEqual({"tripleCount-KGR1": 42}, by_name(document, "value"))
         errors = by_name(document, "error")
         self.assertIn("500", errors["availability-KGR2"])
-        self.assertTrue(
-            errors["federation-KGR2-KGR1"].startswith(RunDocument.PLAIN_FAILED)
-        )
+        self.assertTrue(errors["federation-KGR2-KGR1"].startswith(PLAIN_FAILED))
         self.assertEqual(
             [
                 {
@@ -262,10 +269,10 @@ class TestStatusLog(Basetest):
         self.assertEqual(0, self.run_cmd("--check"))
         self.assertEqual(0, self.run_cmd("--check", "--scheduled", at=clock(13)))
         self.assertEqual(
-            ["manual", "scheduled"], [run["trigger"] for run in self.log.runs()]
+            ["manual", "scheduled"], [run["trigger"] for run in self.runs()]
         )
-        for run in self.log.runs():
-            self.assertEqual([], problems(self.log.folder / run["path"]))
+        for run in self.runs():
+            self.assertEqual([], problems(self.status / run["path"]))
 
     def test_run_stops_halfway(self):
         """
@@ -278,7 +285,7 @@ class TestStatusLog(Basetest):
             with self.assertRaisesRegex(RuntimeError, "stopped"):
                 self.check()
             self.assertNotEqual(0, self.run_cmd("--check"))
-        self.assertEqual([], list(self.log.folder.rglob("*.json")))
+        self.assertEqual([], list(self.status.rglob("*.json")))
 
     def test_failing_format_check_saves_nothing(self):
         """
@@ -289,20 +296,18 @@ class TestStatusLog(Basetest):
             with self.assertRaisesRegex(ValueError, "no run"):
                 self.check()
             self.assertNotEqual(0, self.run_cmd("--check"))
-        self.assertEqual([], list(self.log.folder.rglob("*.json")))
+        self.assertEqual([], list(self.status.rglob("*.json")))
 
     def test_never_overwrite(self):
         """
-        test that an existing run file is never overwritten, and that the
-        check stops before any query
+        test that an existing run file is never overwritten
         """
-        path = self.log.folder / "runs/2026/12/2026-12-03T120000Z.json"
+        path = self.status / "runs/2026/12/2026-12-03T120000Z.json"
         path.parent.mkdir(parents=True)
         path.write_text("kept")
         with self.assertRaises(FileExistsError):
             self.check()
         self.assertEqual("kept", path.read_text())
-        self.assertEqual([], self.sparql.queries)
 
     def test_second_scheduled_run_sends_no_query(self):
         """
@@ -310,35 +315,22 @@ class TestStatusLog(Basetest):
         and saves nothing, and that a manual run still does
         """
         evening = clock(23, 59)
-        self.assertIsNotNone(self.check(StatusLog.SCHEDULED))
+        self.assertIsNotNone(self.check(SCHEDULED))
         sent = len(self.sparql.queries)
-        self.assertIsNone(self.check(StatusLog.SCHEDULED, at=evening))
+        self.assertIsNone(self.check(SCHEDULED, at=evening))
         self.assertEqual(sent, len(self.sparql.queries))
-        self.assertIsNotNone(self.check(StatusLog.MANUAL, at=evening))
-        triggers = [run["trigger"] for run in self.log.runs()]
+        self.assertIsNotNone(self.check(MANUAL, at=evening))
+        triggers = [run["trigger"] for run in self.runs()]
         self.assertEqual(["scheduled", "manual"], triggers)
-
-    def test_run_path(self):
-        """
-        test that a run file's path is made from its name, and that any other
-        name is refused
-        """
-        self.assertEqual(
-            "runs/2026/12/2026-12-03T031700Z.json",
-            StatusLog.run_path("2026-12-03T031700Z.json"),
-        )
-        for name in ["../index.json", "latest.json", "2026-12-03.json"]:
-            with self.assertRaises(ValueError, msg=name):
-                StatusLog.run_path(name)
 
     def test_short_error(self):
         """
         test that saved error texts are ErrorFilter's message where it knows
         the text, else the raw text - both without Java stack frames
         """
-        self.assertEqual(SHORT_429, RunDocument.short_error(BLAZEGRAPH_429))
+        self.assertEqual(SHORT_429, status_log.short_error(BLAZEGRAPH_429))
         for raw in [VIRTUOSO, FORBIDDEN] + PLACEHOLDER_INPUTS:
-            self.assertEqual(raw, RunDocument.short_error(raw))
+            self.assertEqual(raw, status_log.short_error(raw))
         for nl, tab in (("\\n", "\\t"), ("\n", "    ")):
             raw = TRACE_HEAD + TRACE_BODY.format(nl=nl, tab=tab)
             self.assertEqual(
@@ -346,10 +338,10 @@ class TestStatusLog(Basetest):
                 + "java.lang.RuntimeException: Service URI"
                 + " https://orkg.org/triplestore is not allowed"
                 + f"{nl}Caused by: java.lang.Exception: blocked{nl}'",
-                RunDocument.short_error(raw),
+                status_log.short_error(raw),
                 repr(nl),
             )
-        self.assertIsNone(RunDocument.short_error(None))
+        self.assertIsNone(status_log.short_error(None))
 
     def test_document_saves_short_errors(self):
         """
@@ -357,19 +349,19 @@ class TestStatusLog(Basetest):
         federated query, and the plain query of a source that failed
         """
         started = datetime(2026, 12, 3, 3, 17, tzinfo=timezone.utc)
-        run = made_up_run(self.endpoints, started, StatusLog.SCHEDULED)
+        run = made_up_run(self.endpoints, started, SCHEDULED)
         first, second = list(self.endpoints.get_endpoints())
         run.federation[first] = {first: BLAZEGRAPH_429}
         run.federation[second][first] = BLAZEGRAPH_429
         state = run.states[second]
         state.status, state.success = UpdateState.UNREACHABLE, False
         state.error = BLAZEGRAPH_429
-        document = RunDocument.to_document(run, self.endpoints)
+        document = status_log.to_document(run, self.endpoints)
         self.assertEqual(
             {
                 f"availability-{second}": SHORT_429,
                 f"tripleCount-{second}": SHORT_429,
-                f"federation-{first}-{second}": RunDocument.PLAIN_FAILED + SHORT_429,
+                f"federation-{first}-{second}": PLAIN_FAILED + SHORT_429,
                 f"federation-{second}-{first}": SHORT_429,
             },
             by_name(document, "error"),

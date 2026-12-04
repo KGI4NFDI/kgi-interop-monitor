@@ -8,12 +8,12 @@ Created on 2026-09-29
 
 import sys
 from argparse import ArgumentParser, Namespace
+from pathlib import Path
 
 from ngwidgets.cmd import WebserverCmd
 
 from kgi_interop_monitor import status_log
 from kgi_interop_monitor.nicekgi import Endpoints, KgiWebserver
-from kgi_interop_monitor.status_log import StatusLog
 
 
 class KgiCmd(WebserverCmd):
@@ -42,7 +42,9 @@ class KgiCmd(WebserverCmd):
         )
         parser.add_argument(
             "--status-dir",
-            help=f"the status folder (default: {StatusLog.default_folder()})",
+            type=Path,
+            default=Path.home() / ".kgi-interop-monitor" / "status",
+            help="the status folder (default: %(default)s)",
         )
 
     def handle_args(self, args: Namespace) -> bool:
@@ -57,9 +59,8 @@ class KgiCmd(WebserverCmd):
         """
         handled = super().handle_args(args)
         if args.check:
-            trigger = StatusLog.SCHEDULED if args.scheduled else StatusLog.MANUAL
-            log = StatusLog(args.status_dir)
-            path = status_log.check(log, Endpoints(), trigger)
+            trigger = status_log.SCHEDULED if args.scheduled else status_log.MANUAL
+            path = status_log.check(args.status_dir, Endpoints(), trigger)
             print(path or "the UTC day already has its scheduled run - no query sent")
             handled = True
         return handled
