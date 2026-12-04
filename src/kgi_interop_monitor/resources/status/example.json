@@ -1,0 +1,63 @@
+{
+  "run": {
+    "started": "2026-12-01T06:00:00Z",
+    "ended": "2026-12-01T06:09:30Z",
+    "trigger": "scheduled",
+    "software": "https://example.org/software/kgi-interop-monitor/commit/0000000",
+    "observations": [
+      {
+        "service": "https://example.org/service/A",
+        "property": "availability",
+        "query": "https://example.org/queries/0000000/status.rq",
+        "probedURL": "https://a.example.org/sparql",
+        "checked": "2026-12-01T06:00:04Z",
+        "state": "ok"
+      },
+      {
+        "service": "https://example.org/service/A",
+        "property": "tripleCount",
+        "query": "https://example.org/queries/0000000/count.rq",
+        "probedURL": "https://a.example.org/sparql",
+        "checked": "2026-12-01T06:00:05Z",
+        "value": 1234567
+      },
+      {
+        "service": "https://example.org/service/B",
+        "property": "availability",
+        "query": "https://example.org/queries/0000000/status.rq",
+        "probedURL": "https://b.example.org/sparql",
+        "checked": "2026-12-01T06:00:34Z",
+        "state": "unreachable",
+        "error": "TimeoutError: timed out"
+      },
+      {
+        "service": "https://example.org/service/A",
+        "property": "federation",
+        "target": "https://example.org/service/B",
+        "query": "https://example.org/queries/0000000/federation.rq",
+        "probedURL": "https://a.example.org/sparql",
+        "checked": "2026-12-01T06:05:10Z",
+        "state": "failed",
+        "error": "HTTPError: HTTP Error 500: Internal Server Error"
+      },
+      {
+        "service": "https://example.org/service/B",
+        "property": "federation",
+        "target": "https://example.org/service/A",
+        "checked": "2026-12-01T06:09:30Z",
+        "state": "notTested"
+      }
+    ]
+  },
+  "services": [
+    {
+      "id": "https://example.org/service/A",
+      "kg": "https://example.org/kg/A",
+      "registeredURL": "https://a.example.org/query-page"
+    },
+    {
+      "id": "https://example.org/service/B",
+      "kg": "https://example.org/kg/B"
+    }
+  ]
+}
