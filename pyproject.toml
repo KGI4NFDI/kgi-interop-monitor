@@ -24,6 +24,9 @@ classifiers = [
 ]
 dependencies = [
   "nicescholia @ git+https://github.com/WolfgangFahl/nicescholia.git@main",
+  # opentelemetry-api 1.46.0 (2026-12-04) changed get_logger, which fastapi
+  # 0.165.1 still calls the old way; drop this once a fastapi release fixes it
+  "opentelemetry-api<1.46",
 ]
 
 [project.optional-dependencies]
