@@ -45,8 +45,9 @@ def saved_runs(folder: Path) -> List[Dict[str, str]]:
 
 def without_federation(document: Dict[str, Any]) -> Dict[str, Any]:
     """
-    a run with its federation results as one compact matrix: the 812 single
-    results with their URLs and error texts are most of a run's size
+    a run with its federation results as one compact matrix: one result per
+    ordered pair of services, each with its URLs and error text, is most of a
+    run's size
 
     Args:
         document: the run's file in the format of #77

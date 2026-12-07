@@ -19,9 +19,7 @@ from fastmcp import Client
 
 from tests.test_mcp_server import RUN, save_run
 
-# the monitor as the container runs it, but without --serve, so that it sends
-# no query to any endpoint
-SERVER = """
+MONITOR_WITHOUT_SERVE = """
 import sys
 from nicegui import app
 from kgi_interop_monitor.cmd import KgiCmd
@@ -51,7 +49,7 @@ class TestMcpProcess(Basetest):
             probe.close()
             windows = sys.platform == "win32"
             proc = subprocess.Popen(
-                [sys.executable, "-c", SERVER, str(port), tmp],
+                [sys.executable, "-c", MONITOR_WITHOUT_SERVE, str(port), tmp],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -72,7 +70,6 @@ class TestMcpProcess(Basetest):
 
                 self.assertEqual(RUN, asyncio.run(use())["path"])
             finally:
-                # SIGTERM, as the container stops; Windows has Ctrl+Break
                 os.kill(
                     proc.pid, signal.CTRL_BREAK_EVENT if windows else signal.SIGTERM
                 )
