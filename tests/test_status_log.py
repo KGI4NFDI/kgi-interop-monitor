@@ -1,0 +1,348 @@
+"""
+Created on 2026-12-03
+
+@author: danielviladrich
+"""
+
+import contextlib
+import io
+import json
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+from unittest.mock import patch
+
+from basemkit.basetest import Basetest
+from nscholia.endpoints import UpdateState
+
+from kgi_interop_monitor import status_log
+from kgi_interop_monitor.cmd import main
+from kgi_interop_monitor.nicekgi import Endpoints, KgiWebserver
+from kgi_interop_monitor.registration import RegistrationForm
+from kgi_interop_monitor.status_format import StatusFormat
+from kgi_interop_monitor.status_log import MANUAL, PLAIN_FAILED, SCHEDULED
+from tests.standin import SparqlStandIn, StandInServer, made_up_run, registry_yaml
+
+
+def clock(hour: int, minute: int = 0) -> type:
+    """
+    a clock that always says the given UTC time of 2026-12-03
+
+    Args:
+        hour: the hour
+        minute: the minute
+
+    Returns:
+        a datetime class whose now() is that time
+    """
+    time = datetime(2026, 12, 3, hour, minute, tzinfo=timezone.utc)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            now = time.astimezone(tz) if tz else time.replace(tzinfo=None)
+            return now
+
+    return Clock
+
+
+RECORD = RegistrationForm.RECORD_PREFIX
+NOON = clock(12)
+
+BLAZEGRAPH_429 = (
+    "EndPointInternalError: EndPointInternalError: The endpoint returned the HTTP"
+    " status code 500. \n\nResponse:\nb'SPARQL-QUERY: queryStr=#\\nSELECT * WHERE {"
+    "\\n  SERVICE <https://query.wikidata.org/sparql> { SELECT (1 AS ?ok) WHERE {} }"
+    "\\n}\\n\\njava.util.concurrent.ExecutionException: java.lang.RuntimeException:"
+    " com.bigdata.rdf.sail.webapp.client.HttpException: Status Code=429,"
+    " Status Line=Too Many Requests, Response=\\n"
+    "\\tat java.util.concurrent.FutureTask.report(FutureTask.java:122)\\n"
+    "\\tat java.util.concurrent.FutureTask.get(FutureTask.java:206)\\n"
+    "\\t... 6 more\\n'"
+)
+VIRTUOSO = (
+    "EndPointInternalError: EndPointInternalError: The endpoint returned the HTTP"
+    " status code 500. \n\nResponse:\nb'Virtuoso 42000 Error SQ070:SECURITY: Must"
+    " have select privileges on view DB.DBA.SPARQL_SINV_2\\n\\nSPARQL query:\\n"
+    "define sql:big-data-const 0 \\n#output-format:application/sparql-results+json"
+    "\\n#\\nSELECT * WHERE {\\n  SERVICE <https://www.radar-service.eu/sparql>"
+    " { SELECT (1 AS ?ok) WHERE {} }\\n}\\n'"
+)
+FORBIDDEN = "HTTPError: HTTP Error 403: Forbidden"
+
+
+def problems(path: Path) -> List[str]:
+    """
+    the problems of a saved file in the status format
+
+    Args:
+        path: the file
+
+    Returns:
+        its problems, empty when it is valid
+    """
+    found = StatusFormat.problems(json.loads(path.read_text(encoding="utf-8")))
+    return found
+
+
+def by_name(document: dict, field: str) -> Dict[str, object]:
+    """
+    one field of each observation of a file, by a readable name
+
+    Args:
+        document: the file
+        field: the field
+
+    Returns:
+        such as {"availability-KGR1": "ok", "federation-KGR2-KGR1": ...}, for
+        the observations that have the field
+    """
+    kg_of = {
+        service["id"]: service["kg"].rsplit("/", 1)[-1]
+        for service in document["services"]
+    }
+    found = {}
+    for obs in document["run"]["observations"]:
+        parts = [obs["property"], kg_of[obs["service"]]]
+        if "target" in obs:
+            parts.append(kg_of[obs["target"]])
+        if field in obs:
+            found["-".join(parts)] = obs[field]
+    return found
+
+
+class TestStatusLog(Basetest):
+    """
+    Test the daily status log against local stand-in endpoints - no partner
+    endpoint is queried here
+    """
+
+    def setUp(self, debug=False, profile=True):
+        Basetest.setUp(self, debug=debug, profile=profile)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.folder = Path(self.tmp.name)
+        self.sparql = StandInServer(SparqlStandIn)
+        yaml_path = registry_yaml(self.sparql.url, self.folder)
+        self.endpoints = Endpoints(str(yaml_path))
+        self.status = self.folder / "status"
+
+    def tearDown(self):
+        self.sparql.stop()
+        self.tmp.cleanup()
+        Basetest.tearDown(self)
+
+    def runs(self) -> List[Dict[str, str]]:
+        """
+        the runs that index.json lists
+
+        Returns:
+            per run its path, start and trigger
+        """
+        index = json.loads((self.status / "index.json").read_text(encoding="utf-8"))
+        runs = index["runs"]
+        return runs
+
+    def check(self, trigger: str = MANUAL, at: type = NOON) -> Optional[Path]:
+        """
+        run the check at the given clock
+
+        Args:
+            trigger: what started the run
+            at: the clock the check reads the time from
+
+        Returns:
+            the path of the new run file, None when nothing was saved
+        """
+        with patch.object(status_log, "datetime", at):
+            path = status_log.check(self.status, self.endpoints, trigger)
+        return path
+
+    def run_cmd(self, *argv: str, at: type = NOON) -> int:
+        """
+        run the command line on the stand-in endpoints and the test's folder
+
+        Args:
+            argv: the arguments before --status-dir
+            at: the clock the check reads the time from
+
+        Returns:
+            the exit code
+        """
+        with (
+            patch("kgi_interop_monitor.cmd.Endpoints", return_value=self.endpoints),
+            patch.object(status_log, "datetime", at),
+            patch.object(KgiWebserver, "run") as serve,
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            exit_code = main(list(argv) + ["--status-dir", str(self.status)])
+        serve.assert_not_called()
+        return exit_code
+
+    def test_check_writes_one_file(self):
+        """
+        test that a check measures both stand-in endpoints, saves one dated
+        file that is valid in the status format, lists it in the index and
+        copies it to latest.json
+        """
+        path = self.check()
+        self.assertEqual(self.status / "runs/2026/12/2026-12-03T120000Z.json", path)
+        self.assertEqual(
+            [
+                {
+                    "path": "runs/2026/12/2026-12-03T120000Z.json",
+                    "started": "2026-12-03T12:00:00Z",
+                    "trigger": "manual",
+                }
+            ],
+            self.runs(),
+        )
+        latest = self.status / "latest.json"
+        self.assertEqual(path.read_bytes(), latest.read_bytes())
+        self.assertTrue(self.sparql.queries)
+        self.assertEqual([], problems(path))
+
+    def test_document(self):
+        """
+        test what the file says about the stand-in endpoints: KGR1 answers
+        with 42 triples and can call KGR2; KGR2 is unreachable and its
+        federated query is not sent
+        """
+        document = json.loads(self.check().read_text(encoding="utf-8"))
+        run = document["run"]
+        self.assertEqual("manual", run["trigger"])
+        self.assertEqual("2026-12-03T12:00:00Z", run["started"])
+        self.assertEqual(
+            {
+                "availability-KGR1": "ok",
+                "availability-KGR2": "unreachable",
+                "tripleCount-KGR2": "unreachable",
+                "federation-KGR1-KGR2": "ok",
+                "federation-KGR2-KGR1": "notTested",
+            },
+            by_name(document, "state"),
+        )
+        self.assertEqual({"tripleCount-KGR1": 42}, by_name(document, "value"))
+        errors = by_name(document, "error")
+        self.assertIn("500", errors["availability-KGR2"])
+        self.assertTrue(errors["federation-KGR2-KGR1"].startswith(PLAIN_FAILED))
+        self.assertEqual(
+            [
+                {
+                    "id": f"{RECORD}KGR901",
+                    "kg": f"{RECORD}KGR1",
+                    "registeredURL": f"{self.sparql.url}/ok/sparql",
+                },
+                {
+                    "id": f"{RECORD}KGR902",
+                    "kg": f"{RECORD}KGR2",
+                    "registeredURL": f"{self.sparql.url}/down/sparql",
+                },
+            ],
+            sorted(document["services"], key=lambda service: service["id"]),
+        )
+
+    def test_check_command(self):
+        """
+        test that --check saves one manual file and --check --scheduled one
+        scheduled file, both valid in the status format, without starting
+        the server
+        """
+        self.assertEqual(0, self.run_cmd("--check"))
+        self.assertEqual(0, self.run_cmd("--check", "--scheduled", at=clock(13)))
+        self.assertEqual(
+            ["manual", "scheduled"], [run["trigger"] for run in self.runs()]
+        )
+        for run in self.runs():
+            self.assertEqual([], problems(self.status / run["path"]))
+
+    def test_run_stops_halfway(self):
+        """
+        test that a run that stops halfway leaves no dated file and returns a
+        non-zero exit code
+        """
+        with patch.object(
+            Endpoints, "check_federation", side_effect=RuntimeError("stopped")
+        ):
+            with self.assertRaisesRegex(RuntimeError, "stopped"):
+                self.check()
+            self.assertNotEqual(0, self.run_cmd("--check"))
+        self.assertEqual([], list(self.status.rglob("*.json")))
+
+    def test_failing_format_check_saves_nothing(self):
+        """
+        test that a run that fails the format check saves nothing and returns
+        a non-zero exit code
+        """
+        with patch.object(StatusFormat, "problems", return_value=["no run"]):
+            with self.assertRaisesRegex(ValueError, "no run"):
+                self.check()
+            self.assertNotEqual(0, self.run_cmd("--check"))
+        self.assertEqual([], list(self.status.rglob("*.json")))
+
+    def test_never_overwrite(self):
+        """
+        test that an existing run file is never overwritten
+        """
+        path = self.status / "runs/2026/12/2026-12-03T120000Z.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("kept")
+        with self.assertRaises(FileExistsError):
+            self.check()
+        self.assertEqual("kept", path.read_text())
+
+    def test_second_scheduled_run_sends_no_query(self):
+        """
+        test that a second scheduled run on the same UTC day sends no query
+        and saves nothing, and that a manual run still does
+        """
+        evening = clock(23, 59)
+        self.assertIsNotNone(self.check(SCHEDULED))
+        sent = len(self.sparql.queries)
+        self.assertIsNone(self.check(SCHEDULED, at=evening))
+        self.assertEqual(sent, len(self.sparql.queries))
+        self.assertIsNotNone(self.check(MANUAL, at=evening))
+        triggers = [run["trigger"] for run in self.runs()]
+        self.assertEqual(["scheduled", "manual"], triggers)
+
+    def test_short_error(self):
+        """
+        test that a saved error text is its first 400 characters, and that
+        these keep the reason in the sample errors
+        """
+        for raw, reason in [
+            (BLAZEGRAPH_429, "Status Code=429"),
+            (VIRTUOSO, "SECURITY"),
+            (FORBIDDEN, "Forbidden"),
+        ]:
+            error = status_log.short_error(raw)
+            self.assertEqual(raw[:400], error)
+            self.assertIn(reason, error)
+        self.assertIsNone(status_log.short_error(None))
+
+    def test_document_saves_short_errors(self):
+        """
+        test that every error the file saves is shortened: a state, a
+        federated query, and the plain query of a source that failed
+        """
+        started = datetime(2026, 12, 3, 3, 17, tzinfo=timezone.utc)
+        run = made_up_run(self.endpoints, started, SCHEDULED)
+        first, second = list(self.endpoints.get_endpoints())
+        run.federation[first] = {first: BLAZEGRAPH_429}
+        run.federation[second][first] = BLAZEGRAPH_429
+        state = run.states[second]
+        state.status, state.success = UpdateState.UNREACHABLE, False
+        state.error = BLAZEGRAPH_429
+        document = status_log.to_document(run, self.endpoints)
+        short = BLAZEGRAPH_429[:400]
+        self.assertEqual(
+            {
+                f"availability-{second}": short,
+                f"tripleCount-{second}": short,
+                f"federation-{first}-{second}": PLAIN_FAILED + short,
+                f"federation-{second}-{first}": short,
+            },
+            by_name(document, "error"),
+        )
+        self.assertEqual([], StatusFormat.problems(document))

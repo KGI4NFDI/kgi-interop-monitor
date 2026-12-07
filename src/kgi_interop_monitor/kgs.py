@@ -21,6 +21,7 @@ class KnowledgeGraph:
     """
 
     name: str
+    service: Optional[str] = None
     # label of the NFDI consortium that created the knowledge graph
     consortium: Optional[str] = None
     website: Optional[str] = None

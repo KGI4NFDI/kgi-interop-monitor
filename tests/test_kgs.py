@@ -66,6 +66,24 @@ class TestKnowledgeGraphs(Basetest):
                 self.assertTrue(kg.endpoint_is_url, key)
                 self.assertNotEqual(kg.endpoint, kg.endpoint_url, key)
 
+    def test_service_iris(self):
+        """
+        test that every registered endpoint has the registry IRI of its
+        service, a record of its own
+        """
+        kgs = KnowledgeGraphs.of_yaml()
+        services = []
+        for key, kg in kgs.kgs.items():
+            if kg.endpoint:
+                self.assertRegex(
+                    kg.service, r"^http://kgi\.services\.base4nfdi\.de/entity/KGR\d+$"
+                )
+                self.assertNotIn(kg.service.rsplit("/", 1)[-1], kgs.kgs, key)
+                services.append(kg.service)
+        self.assertEqual(len(services), len(set(services)))
+        kg = kgs.kgs["KGR1"]
+        self.assertEqual("http://kgi.services.base4nfdi.de/entity/KGR2", kg.service)
+
     def test_get_endpoints_probes_endpoint_url(self):
         """
         test that the monitor probes endpoint_url where it is set and the
