@@ -129,6 +129,17 @@ class TestKgiWebserver(WebserverTest):
         icon = KgiWebserver.RESOURCES / "kgi4nfdi_icon.png"
         self.assertEqual(icon.read_bytes(), self.get_response(link.group(1)).content)
 
+    def test_mcp_server_linked(self):
+        """
+        test that the raw HTML of the home page and the endpoint page links
+        /llms.txt, and that /llms.txt points to the MCP server
+        """
+        for path in ("/", "/endpoints"):
+            self.assertIn(KgiWebserver.LLMS_LINK, self.render(path), path)
+        response = self.get_response("/llms.txt")
+        self.assertTrue(response.headers["content-type"].startswith("text/plain"))
+        self.assertIn("](/mcp)", response.text)
+
     def test_logo_survives_deleted_client(self):
         """
         test that the logo URL of the menu banner still serves the logo after

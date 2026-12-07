@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.error import HTTPError
 
+from fastapi.responses import PlainTextResponse
 from lodstorage.query import Endpoint, Query
 from lodstorage.sparql import SPARQL
 from ngwidgets.input_webserver import InputWebserver, InputWebSolution, WebserverConfig
@@ -28,6 +29,7 @@ from nscholia.endpoints import Endpoints as ScholiaEndpoints
 from nscholia.endpoints import UpdateStateCache
 
 import kgi_interop_monitor
+from kgi_interop_monitor import mcp_server
 from kgi_interop_monitor.kgs import KnowledgeGraph, KnowledgeGraphs
 from kgi_interop_monitor.registration import RegistrationForm
 
@@ -422,6 +424,19 @@ class KgiWebserver(InputWebserver):
     FAVICON = RESOURCES / "kgi4nfdi_icon.png"
     LOGO = RESOURCES / "kgi4nfdi_logo.png"
     LOGO_URL = "/kgi4nfdi_logo.png"
+    # in the raw HTML of every page, for programs that do not run JavaScript
+    LLMS_LINK = (
+        '<link rel="alternate" type="text/plain" href="/llms.txt"'
+        ' title="for AI agents: how to read the data of this monitor">'
+    )
+    LLMS_TXT = """# KGI Monitor
+
+> The state, triple count and federation results of the SPARQL endpoints of the KGI4NFDI registry, as saved by the scheduled check. The pages need a browser that runs JavaScript; the MCP server below does not.
+
+## Data
+
+- [MCP server](/mcp): read-only tools get_latest_run and list_runs; streamable HTTP, JSON-RPC by POST, no login. Add its full URL to an AI assistant as a custom connector.
+"""
 
     @classmethod
     def get_config(cls) -> WebserverConfig:
@@ -485,7 +500,7 @@ class KgiWebserver(InputWebserver):
 
     def run(self, args: Namespace) -> None:
         """
-        ngwidgets' run with the KGI favicon
+        ngwidgets' run with the KGI favicon, the MCP server and /llms.txt
 
         Args:
             args: the command line arguments
@@ -495,6 +510,13 @@ class KgiWebserver(InputWebserver):
         self.debug = args.debug
         self.optionalDebug(args)
         self.configure_run()
+        mcp_server.mount(app, mcp_server.create(args.status_dir))
+        ui.add_head_html(self.LLMS_LINK, shared=True)
+        app.add_api_route(
+            "/llms.txt",
+            lambda: PlainTextResponse(self.LLMS_TXT),
+            include_in_schema=False,
+        )
         ui.run(
             title=self.config.version.name,
             favicon=self.FAVICON,

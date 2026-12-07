@@ -30,6 +30,19 @@ docker run --rm -p 9001:9001 -v kgi-states:/home/kgi/.nicescholia kgi-interop-mo
 
 The volume keeps the measured states across restarts.
 
+## Connect an AI assistant
+
+The monitor has a read-only [MCP](https://modelcontextprotocol.io) server at `/mcp`.
+`get_latest_run` returns the latest saved run of the status folder (`--status-dir`),
+`list_runs` the saved runs. No login is needed.
+`/llms.txt`, linked in the head of every page, points agents that visit the
+site to it.
+
+- Claude app: Settings → Connectors → Add custom connector, with the URL
+  `https://monitor.dev.kgi.services.base4nfdi.de/mcp`
+- Claude Code:
+  `claude mcp add --transport http kgi-monitor https://monitor.dev.kgi.services.base4nfdi.de/mcp`
+
 ## Tests
 
 ```bash
