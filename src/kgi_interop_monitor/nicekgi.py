@@ -28,6 +28,7 @@ from nscholia.endpoints import Endpoints as ScholiaEndpoints
 from nscholia.endpoints import UpdateStateCache
 
 import kgi_interop_monitor
+from kgi_interop_monitor import mcp_server
 from kgi_interop_monitor.kgs import KnowledgeGraph, KnowledgeGraphs
 from kgi_interop_monitor.registration import RegistrationForm
 
@@ -495,6 +496,7 @@ class KgiWebserver(InputWebserver):
         self.debug = args.debug
         self.optionalDebug(args)
         self.configure_run()
+        mcp_server.mount(app)
         ui.run(
             title=self.config.version.name,
             favicon=self.FAVICON,
