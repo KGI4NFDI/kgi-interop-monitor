@@ -496,7 +496,7 @@ class KgiWebserver(InputWebserver):
         self.debug = args.debug
         self.optionalDebug(args)
         self.configure_run()
-        mcp_server.mount(app)
+        mcp_server.mount(app, mcp_server.create(args.status_dir))
         ui.run(
             title=self.config.version.name,
             favicon=self.FAVICON,
