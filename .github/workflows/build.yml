@@ -4,7 +4,7 @@ name: Build
 
 on:
   push:
-    branches-ignore: [results]
+    branches-ignore: [logs]
   pull_request:
 
 permissions:

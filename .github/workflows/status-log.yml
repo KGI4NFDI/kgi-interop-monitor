@@ -23,11 +23,11 @@ jobs:
       - name: Check out the monitor
         uses: actions/checkout@v7
 
-      - name: Check out the results branch
+      - name: Check out the logs branch
         uses: actions/checkout@v7
         with:
-          ref: results
-          path: results
+          ref: logs
+          path: logs
 
       - uses: actions/setup-python@v7
         with:
@@ -40,10 +40,10 @@ jobs:
         run: |
           trigger=""
           if [ "${{ github.event_name }}" = "schedule" ]; then trigger="--scheduled"; fi
-          kgi-interop-monitor --check $trigger --status-dir results
+          kgi-interop-monitor --check $trigger --status-dir logs
 
       - name: Commit the new run
-        working-directory: results
+        working-directory: logs
         run: |
           if [ -z "$(git status --porcelain)" ]; then
             echo "No new run: the UTC day already has its scheduled file."
