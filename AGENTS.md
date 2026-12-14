@@ -1,13 +1,13 @@
-# AGENTS.md - kgi-interop-monitor
+# AGENTS.md - kgi-monitor
 
 ## Project Overview
 
-kgi-interop-monitor is a [nicescholia](https://github.com/WolfgangFahl/nicescholia)
+kgi-monitor is a [nicescholia](https://github.com/WolfgangFahl/nicescholia)
 based dashboard for the SPARQL endpoints of the
 [KGI4NFDI](https://base4nfdi.de/projects/kgi4nfdi) registry. This repository
 supplies the endpoint list.
 
-- **GitHub**: https://github.com/KGI4NFDI/kgi-interop-monitor
+- **GitHub**: https://github.com/KGI4NFDI/kgi-monitor
 - **Upstream**: [nicescholia](https://github.com/WolfgangFahl/nicescholia) - the
   dashboard, its widgets and its endpoint model all come from there
 - **Upstream wiki**: https://wiki.bitplan.com/index.php/nicescholia

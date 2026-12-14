@@ -1,10 +1,10 @@
-# kgi-interop-monitor
+# kgi-monitor
 
-[![Github Actions Build](https://github.com/KGI4NFDI/kgi-interop-monitor/actions/workflows/build.yml/badge.svg)](https://github.com/KGI4NFDI/kgi-interop-monitor/actions/workflows/build.yml)
-[![GitHub issues](https://img.shields.io/github/issues/KGI4NFDI/kgi-interop-monitor.svg)](https://github.com/KGI4NFDI/kgi-interop-monitor/issues)
-[![GitHub closed issues](https://img.shields.io/github/issues-closed/KGI4NFDI/kgi-interop-monitor.svg)](https://github.com/KGI4NFDI/kgi-interop-monitor/issues/?q=is%3Aissue+is%3Aclosed)
+[![Github Actions Build](https://github.com/KGI4NFDI/kgi-monitor/actions/workflows/build.yml/badge.svg)](https://github.com/KGI4NFDI/kgi-monitor/actions/workflows/build.yml)
+[![GitHub issues](https://img.shields.io/github/issues/KGI4NFDI/kgi-monitor.svg)](https://github.com/KGI4NFDI/kgi-monitor/issues)
+[![GitHub closed issues](https://img.shields.io/github/issues-closed/KGI4NFDI/kgi-monitor.svg)](https://github.com/KGI4NFDI/kgi-monitor/issues/?q=is%3Aissue+is%3Aclosed)
 [![API Docs](https://img.shields.io/badge/API-Documentation-blue)](https://KGI4NFDI.github.io/kgi-interop-monitor/)
-[![License](https://img.shields.io/github/license/KGI4NFDI/kgi-interop-monitor.svg)](https://opensource.org/licenses/MIT)
+[![License](https://img.shields.io/github/license/KGI4NFDI/kgi-monitor.svg)](https://opensource.org/licenses/MIT)
 
 A [nicescholia](https://github.com/WolfgangFahl/nicescholia) dashboard for the knowledge
 graphs of the [KGI4NFDI](https://base4nfdi.de/projects/kgi4nfdi) registry: their
