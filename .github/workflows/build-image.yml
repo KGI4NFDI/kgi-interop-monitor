@@ -19,7 +19,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  # the name from before the repository rename, which portal-k8s pulls (#86)
+  IMAGE_NAME: KGI4NFDI/kgi-interop-monitor
   PUSH_IMAGE: ${{ github.event_name != 'pull_request' }}
 
 jobs:
