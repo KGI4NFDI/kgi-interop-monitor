@@ -474,15 +474,28 @@ class TestKgiWebserver(WebserverTest):
     def test_user_agent(self):
         """
         test that the queries of the home page name this project, not
-        nicescholia
+        nicescholia, by the repository's name and URL
         """
-        self.assertTrue(USER_AGENT.startswith("kgi-interop-monitor/"))
+        self.assertTrue(USER_AGENT.startswith("kgi-monitor/"))
+        self.assertTrue(
+            USER_AGENT.endswith("(+https://github.com/KGI4NFDI/kgi-monitor)")
+        )
         endpoints = self.ws.endpoints
         endpoint = list(endpoints.get_endpoints().values())[0]
         query = endpoints.triple_count_query_for_endpoint(endpoint)
         with patch("kgi_interop_monitor.nicekgi.SPARQL") as sparql:
             endpoints.runQuery(query)
         sparql.assert_called_once_with(endpoint.endpoint, agent=USER_AGENT)
+
+    def test_repository_urls(self):
+        """
+        test that the links of the About page go to the renamed repository
+        """
+        version = nicekgi.Version
+        repository = "https://github.com/KGI4NFDI/kgi-monitor"
+        self.assertEqual(repository, version.doc_url)
+        self.assertEqual(f"{repository}/discussions", version.chat_url)
+        self.assertEqual(repository, version.cm_url)
 
     def test_post_then_get(self):
         """

@@ -115,7 +115,7 @@ def answers_ask(url: str, timeout: float = 15.0) -> bool:
     Returns:
         True if a SPARQL JSON boolean came back
     """
-    headers = {"Accept": SPARQL_JSON, "User-Agent": "kgi-interop-monitor"}
+    headers = {"Accept": SPARQL_JSON, "User-Agent": "kgi-monitor"}
     answered = False
     for method in ("GET", "POST"):
         try:

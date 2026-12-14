@@ -91,7 +91,7 @@ def create(folder: Path) -> FastMCP:
     def get_latest_run() -> Dict[str, Any]:
         """
         The latest saved run of the KGI4NFDI monitor, in the status format of
-        https://github.com/KGI4NFDI/kgi-interop-monitor/issues/77: the state
+        https://github.com/KGI4NFDI/kgi-monitor/issues/77: the state
         and triple count of each SPARQL endpoint of the registry, with error
         texts. Its federation results come as one compact matrix: for each
         source knowledge graph, the targets its federated query reached (ok),
