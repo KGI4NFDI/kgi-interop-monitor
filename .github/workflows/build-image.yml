@@ -19,8 +19,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  # the name from before the repository rename, which portal-k8s pulls (#86)
-  IMAGE_NAME: KGI4NFDI/kgi-interop-monitor
+  IMAGE_NAME: KGI4NFDI/kgi-monitor
   PUSH_IMAGE: ${{ github.event_name != 'pull_request' }}
 
 jobs:
@@ -95,8 +94,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             KGI_BUILT_AT=${{ github.event.head_commit.timestamp || github.run_started_at }}
-          cache-from: type=gha,scope=kgi-interop-monitor
-          cache-to: type=gha,mode=max,scope=kgi-interop-monitor
+          cache-from: type=gha,scope=kgi-monitor
+          cache-to: type=gha,mode=max,scope=kgi-monitor
 
       - name: Promote the commit image for release
         if: env.PUSH_IMAGE == 'true' && startsWith(github.ref, 'refs/tags/v') && steps.commit-image.outputs.exists == 'true'
