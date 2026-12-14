@@ -1,4 +1,4 @@
-site_name: kgi-interop-monitor API Documentation
+site_name: kgi-monitor API Documentation
 theme:
   name: material
 plugins:

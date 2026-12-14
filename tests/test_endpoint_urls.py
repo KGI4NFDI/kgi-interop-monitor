@@ -11,6 +11,7 @@ from unittest.mock import patch
 from basemkit.basetest import Basetest
 
 from kgi_interop_monitor.endpoint_urls import (
+    answers_ask,
     candidates,
     find_endpoint_url,
     update,
@@ -110,6 +111,17 @@ class TestEndpointUrls(Basetest):
             changes = update(kgs)
         probe.assert_not_called()
         self.assertEqual({}, changes)
+
+    def test_user_agent(self):
+        """
+        test that the ASK probe names this project by the repository's name
+        """
+        with patch("kgi_interop_monitor.endpoint_urls.requests.get") as get:
+            get.return_value.ok = True
+            get.return_value.json.return_value = {"boolean": True}
+            answers_ask(SPARQL_URL)
+        headers = get.call_args.kwargs["headers"]
+        self.assertEqual("kgi-monitor", headers["User-Agent"])
 
     def test_write_round_trip(self):
         """

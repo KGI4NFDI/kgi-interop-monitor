@@ -64,9 +64,9 @@ class Version:
     updated = build_date("2026-09-29")
     description = "nicescholia dashboard for the KGI4NFDI registry endpoints"
     authors = ""
-    doc_url = "https://github.com/KGI4NFDI/kgi-interop-monitor"
-    chat_url = "https://github.com/KGI4NFDI/kgi-interop-monitor/discussions"
-    cm_url = "https://github.com/KGI4NFDI/kgi-interop-monitor"
+    doc_url = "https://github.com/KGI4NFDI/kgi-monitor"
+    chat_url = "https://github.com/KGI4NFDI/kgi-monitor/discussions"
+    cm_url = "https://github.com/KGI4NFDI/kgi-monitor"
     license = "MIT"
 
     longDescription = f"""{name} version {version}
@@ -76,7 +76,7 @@ class Version:
 
 
 # sent with every query: who is asking and where to find out more
-USER_AGENT = f"kgi-interop-monitor/{Version.version} (+{Version.cm_url})"
+USER_AGENT = f"kgi-monitor/{Version.version} (+{Version.cm_url})"
 # the registry refers to consortia, institutions and contacts by Wikidata item
 WIKIDATA_ENTITY = "http://www.wikidata.org/entity/"
 WIKIDATA_ENDPOINT = "https://query.wikidata.org/sparql"
